@@ -1,0 +1,334 @@
+---
+title: "Tender API Endpoints: Analyze, Validate, History"
+sidebarTitle: "Tender Endpoints"
+description: "Full reference for TenderCheck AI tender endpoints: POST /analyze, POST /:id/validate-proposal, GET /, and DELETE /:id. All require authentication."
+---
+
+TenderCheck AI exposes four tender endpoints, all mounted under `/api/tenders`. Every endpoint requires a valid JWT — supplied either as the `token` `HttpOnly` cookie or an `Authorization: Bearer <token>` header. File uploads use `multipart/form-data`; the server accepts only PDF documents up to 50 MB.
+
+---
+
+## POST /api/tenders/analyze
+
+Uploads a public tender document (pliego de condiciones) and runs AI analysis to extract all requirements. Returns a `TenderAnalysis` object with a populated `requirements` array.
+
+**Auth required:** Yes  
+**Content-Type:** `multipart/form-data`
+
+### Request fields
+
+<ParamField body="file" type="file" required>
+  The tender PDF. Maximum size: **50 MB**. Only `application/pdf` MIME type is accepted.
+</ParamField>
+
+<ParamField body="industry" type="string">
+  Optional industry hint to guide AI extraction (e.g. `"digital_services"`, `"construction"`, `"healthcare"`). When omitted, the model infers context from the document.
+</ParamField>
+
+### curl example
+
+```bash
+curl -X POST https://tendercheckai.elecodes.online/api/tenders/analyze \
+  -H "Authorization: Bearer <token>" \
+  -F "file=@tender.pdf" \
+  -F "industry=digital_services"
+```
+
+### Success response — `201 Created`
+
+```json
+{
+  "id": "uuid",
+  "userId": "user_uuid",
+  "tenderTitle": "Extracted title from AI (max 500 chars)",
+  "documentUrl": "",
+  "status": "COMPLETED",
+  "createdAt": "2025-01-15T10:00:00.000Z",
+  "updatedAt": "2025-01-15T10:00:00.000Z",
+  "requirements": [
+    {
+      "id": "req_uuid",
+      "text": "El proveedor deberá contar con certificación ISO 27001",
+      "type": "TECHNICAL",
+      "source": {
+        "pageNumber": 5,
+        "snippet": "...deberá contar con certificación..."
+      },
+      "keywords": ["ISO 27001", "certificación", "seguridad"],
+      "confidence": 1.0
+    }
+  ],
+  "results": [],
+  "pageTexts": ["page 1 text...", "page 2 text..."]
+}
+```
+
+### Error responses
+
+| Status | Reason |
+|--------|--------|
+| `400`  | No file attached, non-PDF file type, or the PDF could not be parsed |
+| `401`  | Missing or invalid authentication token |
+| `413`  | File exceeds the 50 MB size limit |
+
+---
+
+## POST /api/tenders/:id/validate-proposal
+
+Uploads a vendor proposal PDF and validates it against the requirements extracted from a previously analyzed tender. Returns a `ValidationResult` for each requirement.
+
+**Auth required:** Yes  
+**Content-Type:** `multipart/form-data`
+
+### Path parameters
+
+<ParamField path="id" type="string" required>
+  The UUID of the tender to validate against. Obtained from a prior `/analyze` response.
+</ParamField>
+
+### Request fields
+
+<ParamField body="file" type="file" required>
+  The vendor proposal PDF to validate. Same constraints apply: PDF only, maximum 50 MB.
+</ParamField>
+
+### curl example
+
+```bash
+curl -X POST https://tendercheckai.elecodes.online/api/tenders/<tender_id>/validate-proposal \
+  -H "Authorization: Bearer <token>" \
+  -F "file=@proposal.pdf"
+```
+
+### Success response — `200 OK`
+
+```json
+{
+  "status": "success",
+  "results": [
+    {
+      "requirementId": "req_uuid",
+      "status": "MET",
+      "reasoning": "La oferta menciona certificación ISO 27001 válida hasta 2026",
+      "confidence": 0.95,
+      "evidence": {
+        "text": "...ISO 27001...",
+        "pageNumber": 3
+      }
+    }
+  ]
+}
+```
+
+### ValidationStatus values
+
+Each result's `status` field is one of four values:
+
+| Value | Meaning |
+|-------|---------|
+| `MET` | The proposal clearly satisfies the requirement |
+| `NOT_MET` | The proposal does not address the requirement |
+| `PARTIALLY_MET` | The proposal partially addresses the requirement but gaps remain |
+| `AMBIGUOUS` | The proposal contains conflicting or insufficient evidence to decide |
+
+### Error responses
+
+| Status | Reason |
+|--------|--------|
+| `400`  | No file attached or the PDF could not be parsed |
+| `404`  | No tender found with the given `id` |
+
+---
+
+## GET /api/tenders
+
+Returns the analysis history for the currently authenticated user. The `userId` is read from the JWT — there are no query parameters.
+
+**Auth required:** Yes
+
+### curl example
+
+```bash
+curl https://tendercheckai.elecodes.online/api/tenders \
+  -H "Authorization: Bearer <token>"
+```
+
+### Success response — `200 OK`
+
+An array of `TenderAnalysis` objects in the same shape as the `/analyze` response. The array is empty when the user has no prior analyses.
+
+```json
+[
+  {
+    "id": "uuid",
+    "userId": "user_uuid",
+    "tenderTitle": "Licitación Pública No. 001-2025",
+    "documentUrl": "",
+    "status": "COMPLETED",
+    "createdAt": "2025-01-15T10:00:00.000Z",
+    "updatedAt": "2025-01-15T10:00:00.000Z",
+    "requirements": [ "..." ],
+    "results": [ "..." ],
+    "pageTexts": [ "..." ]
+  }
+]
+```
+
+### Error responses
+
+| Status | Reason |
+|--------|--------|
+| `401`  | Missing or invalid authentication token |
+
+---
+
+## DELETE /api/tenders/:id
+
+Permanently deletes a tender analysis record. Ownership is validated — only the user who created the tender can delete it.
+
+**Auth required:** Yes
+
+### Path parameters
+
+<ParamField path="id" type="string" required>
+  The UUID of the tender to delete.
+</ParamField>
+
+### Success response — `200 OK`
+
+```json
+{
+  "status": "success",
+  "message": "Tender deleted"
+}
+```
+
+### Error responses
+
+| Status | Reason |
+|--------|--------|
+| `403`  | The authenticated user is not the owner of this tender |
+| `404`  | No tender found with the given `id` |
+
+---
+
+## TenderAnalysis Response Schema
+
+The following fields are returned by `/analyze` and each item in the `GET /` history array.
+
+<ResponseField name="id" type="string">
+  UUID that uniquely identifies this analysis. Used as the `id` path parameter in `/validate-proposal` and `DELETE`.
+</ResponseField>
+
+<ResponseField name="userId" type="string">
+  UUID of the user who created the analysis.
+</ResponseField>
+
+<ResponseField name="tenderTitle" type="string">
+  Title extracted from the tender document by the AI model. Maximum 500 characters.
+</ResponseField>
+
+<ResponseField name="documentUrl" type="string">
+  Reserved for a future PDF storage URL. Currently always an empty string.
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  Processing state of the analysis. One of `PENDING`, `PROCESSING`, `COMPLETED`, or `FAILED`.
+</ResponseField>
+
+<ResponseField name="createdAt" type="string">
+  ISO 8601 timestamp of when the analysis was created.
+</ResponseField>
+
+<ResponseField name="updatedAt" type="string">
+  ISO 8601 timestamp of the last update (e.g. when validation results are written).
+</ResponseField>
+
+<ResponseField name="requirements" type="Requirement[]">
+  Array of requirements extracted from the tender document by the AI. Populated after a successful `/analyze` call.
+
+  <Expandable title="Requirement object fields">
+    <ResponseField name="id" type="string">
+      UUID for this specific requirement.
+    </ResponseField>
+    <ResponseField name="text" type="string">
+      The raw requirement text as it appears (or was paraphrased) from the document.
+    </ResponseField>
+    <ResponseField name="type" type="string">
+      Requirement classification. One of `MANDATORY`, `OPTIONAL`, `UNKNOWN`, `TECHNICAL`, `ADMINISTRATIVE`, `LEGAL`, or `FINANCIAL`.
+    </ResponseField>
+    <ResponseField name="source" type="object">
+      Location of the requirement in the original document.
+
+      <Expandable title="source fields">
+        <ResponseField name="pageNumber" type="number">
+          1-based page number where the requirement was found.
+        </ResponseField>
+        <ResponseField name="snippet" type="string">
+          Short surrounding text for context.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="keywords" type="string[]">
+      Keywords extracted by the AI to assist with proposal matching.
+    </ResponseField>
+    <ResponseField name="confidence" type="number">
+      AI confidence score (0.0 – 1.0) that this passage is indeed a requirement.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="results" type="ValidationResult[]">
+  Array of validation results produced by `/validate-proposal`. **Empty after `/analyze`** — results are only populated once a proposal has been validated against this tender.
+
+  <Expandable title="ValidationResult object fields">
+    <ResponseField name="requirementId" type="string">
+      UUID of the `Requirement` this result corresponds to.
+    </ResponseField>
+    <ResponseField name="status" type="string">
+      One of `MET`, `NOT_MET`, `PARTIALLY_MET`, or `AMBIGUOUS`.
+    </ResponseField>
+    <ResponseField name="reasoning" type="string">
+      AI-generated explanation of why the status was assigned.
+    </ResponseField>
+    <ResponseField name="confidence" type="number">
+      AI confidence score for this validation decision (0.0 – 1.0).
+    </ResponseField>
+    <ResponseField name="evidence" type="object">
+      Optional. The passage in the proposal that supports (or contradicts) the requirement.
+
+      <Expandable title="evidence fields">
+        <ResponseField name="text" type="string">
+          Extracted text from the proposal.
+        </ResponseField>
+        <ResponseField name="pageNumber" type="number">
+          Page in the proposal where the evidence was found.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="pageTexts" type="string[]">
+  Array of full page text strings extracted from the tender PDF, one entry per page. Used by the frontend to display source citations inline.
+</ResponseField>
+
+<ResponseField name="metadata" type="object">
+  Optional processing metadata.
+
+  <Expandable title="metadata fields">
+    <ResponseField name="pageCount" type="number">
+      Total number of pages in the uploaded document.
+    </ResponseField>
+    <ResponseField name="processingTimeMs" type="number">
+      Total time in milliseconds taken by the AI analysis pipeline.
+    </ResponseField>
+    <ResponseField name="modelVersion" type="string">
+      Identifier of the AI model version used for extraction.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<Note>
+  The `documentUrl` field is always an empty string in the current release. The uploaded PDF is parsed in-memory and not persisted to storage — only the extracted analysis metadata, requirements, and validation results are saved to the database.
+</Note>

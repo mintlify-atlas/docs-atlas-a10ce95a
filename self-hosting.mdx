@@ -1,0 +1,151 @@
+---
+title: "Self-Host TenderCheck AI with Docker"
+sidebarTitle: "Self-Hosting"
+description: "Run TenderCheck AI on your own infrastructure using Docker Compose. Covers container configuration, environment setup, and production hardening."
+---
+
+Self-hosting TenderCheck AI gives you complete control over your data, lets you run the platform under a custom domain, and ensures that tender documents and proposal PDFs never leave your own infrastructure. All you need is a machine capable of running Docker, a Turso database (the free tier is sufficient), and a Google AI Studio API key for Gemini 2.5 Flash.
+
+## Prerequisites
+
+- **Docker 24+** — [docs.docker.com/get-docker](https://docs.docker.com/get-docker/)
+- **Docker Compose v2** — bundled with Docker Desktop; standalone install at [docs.docker.com/compose](https://docs.docker.com/compose/)
+- **Turso account** — [turso.tech](https://turso.tech)
+- **Google AI Studio API key** — [aistudio.google.com](https://aistudio.google.com)
+
+## Docker Compose Configuration
+
+The repository ships with a `docker-compose.yml` that defines the backend service and wires it to your local source tree for development use:
+
+```yaml
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: builder
+    image: tendercheck-backend-dev
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    command: npm run dev
+    environment:
+      - NODE_ENV=development
+      - PORT=3000
+```
+
+The `backend` service builds from `backend/Dockerfile` using a multi-stage Node.js 20 Alpine image. The volume mount (`./backend:/app`) enables live code reload during development. For a **production** deployment, remove the volume mount and set `NODE_ENV=production` — the container will run the compiled `dist/` output instead.
+
+The `backend/Dockerfile` itself uses a two-stage build pattern:
+
+- **Builder stage** (`node:20-alpine`): installs all dependencies, compiles TypeScript, then prunes to production-only packages.
+- **Runner stage** (`node:20-alpine`): copies only the compiled `dist/`, `node_modules`, and `package.json` from the builder and runs as the non-root `node` user.
+
+## Environment Variables
+
+Create a `backend/.env` file with the following variables before running `docker-compose up`:
+
+| Variable | Required | Description | Example |
+|---|---|---|---|
+| `TURSO_DB_URL` | Yes | Turso database connection URL | `libsql://tendercheck-ai.turso.io` |
+| `TURSO_AUTH_TOKEN` | Yes | Turso auth token from `turso db tokens create` | `eyJh...` |
+| `GOOGLE_GENAI_API_KEY` | Yes | Primary Gemini API key from Google AI Studio | `AIzaSy...` |
+| `GOOGLE_API_KEY` | Yes | Standard Google AI key (required by Genkit 1.28.0+) | `AIzaSy...` |
+| `JWT_SECRET` | Yes | Secret used to sign and verify JWT session tokens | `a-long-random-string-32-chars+` |
+| `ALLOWED_ORIGINS` | Yes | Comma-separated list of allowed CORS origins | `http://localhost:3000,https://yourdomain.com` |
+| `LANGCHAIN_API_KEY` | No | LangSmith API key for AI observability and tracing | `ls__...` |
+| `LANGCHAIN_TRACING_V2` | No | Enable LangSmith tracing (`true` / `false`) | `true` |
+| `LANGCHAIN_PROJECT` | No | LangSmith project name | `TenderCheckAI` |
+| `SENTRY_DSN` | No | Sentry DSN for error monitoring | `https://...@sentry.io/...` |
+
+## Build and Run
+
+<Steps>
+  <Step title="Clone the Repository">
+    ```bash
+    git clone https://github.com/elecodes/TenderCheck-AI.git
+    cd TenderCheck-AI
+    ```
+  </Step>
+
+  <Step title="Create the Backend Environment File">
+    ```bash
+    cp backend/.env.example backend/.env
+    ```
+
+    Open `backend/.env` in your editor and fill in all required values (see the table above). At minimum you need `TURSO_DB_URL`, `TURSO_AUTH_TOKEN`, `GOOGLE_GENAI_API_KEY`, `GOOGLE_API_KEY`, `JWT_SECRET`, and `ALLOWED_ORIGINS`.
+  </Step>
+
+  <Step title="Build and Start the Containers">
+    ```bash
+    docker-compose up --build
+    ```
+
+    Docker Compose will:
+    1. Build the backend image using `backend/Dockerfile`.
+    2. Mount your local `backend/` directory into the container.
+    3. Start the Express server with `npm run dev`.
+    4. The backend becomes available at **http://localhost:3001** (note: the compose file maps container port 3000 → host port 3000 in development mode; adjust to `3001:3001` if you prefer the standard backend port).
+
+    The database schema initialises automatically on first start — no manual migration is needed.
+  </Step>
+
+  <Step title="Start the Frontend">
+    The Docker Compose file covers the backend only. Run the frontend separately:
+
+    ```bash
+    cd frontend
+    npm install
+    npm run dev
+    ```
+
+    The React application is available at **http://localhost:3000**.
+
+    For a fully containerised production setup, build the frontend static assets (`npm run build`) and serve the `frontend/dist/` directory via Nginx or any static file server alongside the backend container.
+  </Step>
+</Steps>
+
+## Production Hardening
+
+Before exposing TenderCheck AI to the internet, apply the following hardening measures:
+
+- **Set `NODE_ENV=production`** in `backend/.env` and in the Docker Compose environment block to enable production-mode Express optimisations and stricter error handling.
+- **Use a strong `JWT_SECRET`** of at least 32 random characters. Generate one with `openssl rand -hex 32`.
+- **Set `ALLOWED_ORIGINS` precisely** — list only the exact frontend domain (e.g., `https://tenders.yourdomain.com`). Wildcard or localhost entries must be removed from production configuration.
+- **Enable HTTPS via a reverse proxy.** Place Nginx or Caddy in front of the backend container and terminate TLS there. Neither the backend nor the frontend serves HTTPS natively.
+- **Consider adding a `SENTRY_DSN`** for real-time error monitoring and alerting. The backend integrates `@sentry/node` with profiling — simply set the DSN environment variable to activate it.
+- **Do not commit `backend/.env`** to version control. Use Docker secrets, a secrets manager (e.g., AWS Secrets Manager, HashiCorp Vault), or your CI/CD platform's environment variable injection for production credentials.
+
+<Warning>
+  **Google AI Studio Free Tier — Data Policy**: When `GOOGLE_GENAI_API_KEY` belongs to a Google Cloud project **without a billing account attached**, you are on the Free Tier. Under this tier, Google may use your API request data (including the text extracted from your tender and proposal PDFs) to improve their models.
+
+  If your use case involves confidential procurement documents, attach a billing account to your Google Cloud project to switch to the **Pay-as-you-go** tier, under which your data is **not** used for model training. Review pricing details and tier conditions in the [Vercel deployment guide](/deployment/vercel) and the [GCP Billing Console](https://console.cloud.google.com/billing).
+</Warning>
+
+## Health Check
+
+The backend exposes a `/health` endpoint that returns a JSON status object and the current server timestamp. Use it to verify the container started correctly and to configure uptime monitors or load-balancer health probes:
+
+```bash
+curl http://localhost:3001/health
+```
+
+A healthy response looks like:
+
+```json
+{
+  "status": "OK",
+  "timestamp": "2025-01-15T10:30:00.000Z"
+}
+```
+
+The root `Dockerfile` (for GPU/Ollama environments) also configures a Docker-native `HEALTHCHECK` instruction that polls `/health` every 30 seconds with a 10-second timeout and a 120-second start-up grace period, restarting the container automatically after 3 consecutive failures.
+
+## Cloud Deployment Alternatives
+
+If you prefer a fully managed cloud deployment instead of self-hosting:
+
+- **[Deploy to Vercel →](deployment/vercel)** — the recommended path for the frontend and backend as serverless functions, with automatic CI/CD from GitHub.
+- **[Deploy with Docker on Render →](deployment/docker)** — deploy the backend as a Docker Web Service on Render with Turso as the persistent database layer.

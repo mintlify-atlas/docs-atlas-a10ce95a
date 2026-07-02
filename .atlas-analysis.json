@@ -1,0 +1,94 @@
+{
+  "projectType": "saas",
+  "projectName": "TenderCheck AI",
+  "projectDescription": "An AI-powered SaaS platform that automates the analysis and validation of public tender documents, helping SMEs verify proposal compliance against tender requirements using Gemini AI, vector search, and clean-architecture backend.",
+  "theme": "almond",
+  "primaryColor": "#fbc926",
+  "lightColor": "#8c73fa",
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "self-hosting"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/tender-analysis",
+              "features/proposal-validation",
+              "features/citations-history",
+              "features/industry-validation"
+            ]
+          },
+          {
+            "group": "Architecture",
+            "pages": [
+              "architecture/overview",
+              "architecture/ai-pipeline",
+              "architecture/database"
+            ]
+          },
+          {
+            "group": "Configuration & Deployment",
+            "pages": [
+              "deployment/environment-variables",
+              "deployment/vercel",
+              "deployment/docker"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": [
+              "api/overview",
+              "api/authentication"
+            ]
+          },
+          {
+            "group": "Endpoints",
+            "pages": [
+              "api/auth-endpoints",
+              "api/tender-endpoints"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "AI-powered tender PDF analysis using Gemini 2.5 Flash with dual-persona prompting (Legal Auditor + Senior Evaluator)",
+    "Clickable citations — every extracted requirement links back to its source page with highlighted fragments",
+    "Real-time proposal validation with vector semantic search (gemini-embedding-001, 3072D) for 60-80% faster processing",
+    "Large PDF support — page-based chunking for documents up to 80+ pages with parallel processing",
+    "Dynamic industry validation — scope filtering adapts to Digital Services, Construction, and other sectors",
+    "Secure hybrid authentication: HttpOnly Cookies + Bearer Token fallback, Google OAuth with PKCE",
+    "Persistent analysis history stored in Turso (distributed edge SQLite)",
+    "Professional PDF report export with branded output",
+    "LangSmith observability for real-time AI tracing and prompt versioning",
+    "Cloud-native deployment on Vercel + Turso with 92%+ test coverage"
+  ],
+  "publicApiSurface": [
+    "POST /api/auth/register",
+    "POST /api/auth/login",
+    "POST /api/auth/google/callback",
+    "POST /api/auth/logout",
+    "GET /api/auth/me",
+    "POST /api/auth/reset-password-request",
+    "POST /api/tenders/analyze",
+    "POST /api/tenders/:id/validate-proposal",
+    "GET /api/tenders",
+    "DELETE /api/tenders/:id"
+  ]
+}

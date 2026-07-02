@@ -1,20 +1,73 @@
 ---
-title: "Introduction"
-description: "Welcome to your project"
+title: "TenderCheck AI: AI-Powered Public Tender Validation"
+sidebarTitle: "Home"
+description: "Automate tender document analysis and proposal compliance validation with Gemini AI, vector search, and a clean-architecture backend built for SMEs."
 ---
 
-Write a short description of your product here. What it does, who it's for, and what they can accomplish with it.
+TenderCheck AI helps small and medium enterprises win more public tenders by automatically extracting requirements from tender PDFs and validating proposal compliance — powered by Google Gemini 2.5 Flash and semantic vector search.
 
-<Tip>
-  Ready to make this your own? Start by editing this page. Update your `docs.json` file to customize your site. Then fill out the [Quickstart](/quickstart) page.
-</Tip>
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Get TenderCheck AI running locally in under 10 minutes with all services configured.
+  </Card>
+  <Card title="Tender Analysis" icon="file-magnifying-glass" href="/features/tender-analysis">
+    Understand how AI extracts mandatory requirements from tender PDFs with clickable citations.
+  </Card>
+  <Card title="Proposal Validation" icon="circle-check" href="/features/proposal-validation">
+    See how proposals are scored against tender requirements using vector semantic search.
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/overview">
+    Integrate TenderCheck AI into your workflow with the full REST API reference.
+  </Card>
+</CardGroup>
 
-<Card title="Quickstart" icon="rocket" href="/quickstart">
-  This card links to the quickstart page in your project.
-</Card>
-<Card title="Components" icon="puzzle-piece" href="https://mintlify.com/docs/components">
-  Add cards, callouts, steps, tabs, and more to design and structure your pages.
-</Card>
-<Card title="Settings" icon="gear" href="https://mintlify.com/docs/organize/settings">
-  Set your site name, branding, and navigation in the `docs.json` file.
-</Card>
+## What TenderCheck AI Does
+
+Upload a public tender PDF (called a *Pliego* in Spanish procurement). TenderCheck AI sends it through a two-stage AI pipeline:
+
+1. **Legal Auditor** — Gemini 2.5 Flash reads the document and extracts every mandatory requirement, tagging each one with its source page, a confidence score, and semantic keywords.
+2. **Senior Evaluator** — When you upload a vendor proposal (*Oferta*), Gemini validates each requirement against the proposal, understands technical synonyms, and returns a MET / PARTIALLY_MET / NOT_MET verdict with full reasoning.
+
+Every finding is backed by a clickable citation that shows the exact source text from the original document — no blind trust in AI output.
+
+<CardGroup cols={3}>
+  <Card title="Clickable Citations" icon="link" href="/features/citations-history">
+    Every requirement traces back to its exact source page in the tender PDF.
+  </Card>
+  <Card title="Large PDF Support" icon="file-pdf" href="/features/tender-analysis">
+    Documents up to 80+ pages processed in parallel 10-page chunks.
+  </Card>
+  <Card title="Industry Validation" icon="industry" href="/features/industry-validation">
+    Scope filters adapt to Digital Services, Construction, and more.
+  </Card>
+  <Card title="Vector Search" icon="magnifying-glass" href="/architecture/ai-pipeline">
+    Semantic embeddings pre-filter requirements for 60–80% faster validation.
+  </Card>
+  <Card title="Persistent History" icon="clock-rotate-left" href="/features/citations-history">
+    All analyses stored in Turso edge SQLite, searchable and deletable.
+  </Card>
+  <Card title="PDF Export" icon="file-export" href="/features/proposal-validation">
+    Generate branded PDF compliance reports for stakeholder sharing.
+  </Card>
+</CardGroup>
+
+## Get Started
+
+<Steps>
+  <Step title="Clone and install dependencies">
+    Clone the repository and install both backend and frontend dependencies using Node.js 22+.
+  </Step>
+  <Step title="Configure environment variables">
+    Set up your Gemini API key, Turso database URL/token, and JWT secret in `backend/.env`.
+  </Step>
+  <Step title="Start the development servers">
+    Run the backend on port 3001 and the frontend on port 3000 simultaneously.
+  </Step>
+  <Step title="Upload your first tender">
+    Log in, upload a tender PDF, and get AI-extracted requirements with source citations in seconds.
+  </Step>
+</Steps>
+
+<Note>
+  A live demo is available at [tendercheckai.elecodes.online](https://tendercheckai.elecodes.online). Sample tender and proposal PDFs are provided in the repository under `docs/Testing_docs/` for testing the full analysis flow.
+</Note>

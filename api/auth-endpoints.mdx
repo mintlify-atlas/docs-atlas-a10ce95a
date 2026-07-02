@@ -1,0 +1,245 @@
+---
+title: "Auth API Endpoints: Register, Login, OAuth, Profile"
+sidebarTitle: "Auth Endpoints"
+description: "Full reference for TenderCheck AI authentication endpoints: POST /register, /login, /logout, /google/callback, GET /me, and POST /reset-password-request."
+---
+
+TenderCheck AI exposes six authentication endpoints, all mounted under the `/api/auth` prefix. Registration and login are stateless-friendly — every successful auth response includes both a JWT in the body and an `HttpOnly` cookie so browser-based clients and API consumers are equally supported. The `/login` and `/google/callback` endpoints are rate-limited to protect against credential stuffing.
+
+---
+
+## POST /api/auth/register
+
+Creates a new user account and immediately returns a JWT, logging the user in without a second round-trip.
+
+**Auth required:** No
+
+### Request body
+
+<ParamField body="name" type="string" required>
+  Display name for the account. Must be at least 2 characters.
+</ParamField>
+
+<ParamField body="email" type="string" required>
+  A valid email address. Returns `409` if already registered.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  Minimum 8 characters. Must contain at least one uppercase letter, one number, and one special character (non-alphanumeric).
+</ParamField>
+
+<ParamField body="company" type="string">
+  Optional company or organisation name.
+</ParamField>
+
+### Success response — `201 Created`
+
+Sets an `HttpOnly` cookie named `token`. The JWT is also returned in the body as a fallback for clients that cannot read cookies.
+
+```json
+{
+  "message": "User registered successfully",
+  "token": "<jwt>",
+  "user": {
+    "id": "b3f2a1c4-...",
+    "email": "alice@example.com",
+    "name": "Alice",
+    "company": "Acme Ltd"
+  }
+}
+```
+
+### Error responses
+
+| Status | Reason |
+|--------|--------|
+| `400`  | Validation failed — `error` string describes which rule was violated (e.g. "Password must contain at least one uppercase letter") |
+| `409`  | An account with that email already exists |
+
+---
+
+## POST /api/auth/login
+
+Authenticates an existing user. This endpoint is **rate-limited**; excessive attempts return `429`.
+
+**Auth required:** No
+
+### Request body
+
+<ParamField body="email" type="string" required>
+  The account's email address.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  The account's password.
+</ParamField>
+
+<ParamField body="rememberMe" type="boolean">
+  When `true`, the `token` cookie is set with a `maxAge` of 30 days. When `false` or omitted, the cookie is a session cookie (no `maxAge`) and expires when the browser closes.
+</ParamField>
+
+### Success response — `200 OK`
+
+```json
+{
+  "token": "<jwt>",
+  "user": {
+    "id": "b3f2a1c4-...",
+    "email": "alice@example.com",
+    "name": "Alice",
+    "company": "Acme Ltd"
+  }
+}
+```
+
+<Note>
+  The `token` field is included in the response body as a fallback for environments where `HttpOnly` cookies are unavailable (e.g. cross-origin mobile webviews). Store it in-memory or in `localStorage` only when cookies cannot be used.
+</Note>
+
+### Error responses
+
+| Status | Reason |
+|--------|--------|
+| `401`  | Email not found or password incorrect |
+| `429`  | Rate limit exceeded — try again after 15 minutes |
+
+### curl example
+
+```bash
+curl -X POST https://tendercheckai.elecodes.online/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "alice@example.com",
+    "password": "Secure@123",
+    "rememberMe": true
+  }'
+```
+
+---
+
+## POST /api/auth/google/callback
+
+Completes a Google OAuth 2.0 PKCE flow. The frontend exchanges the authorization code and PKCE verifier for a TenderCheck AI session.
+
+**Auth required:** No  
+**Rate limited:** Yes
+
+### Request body
+
+<ParamField body="code" type="string" required>
+  The authorization code returned by Google's OAuth endpoint after the user grants consent.
+</ParamField>
+
+<ParamField body="codeVerifier" type="string" required>
+  The PKCE code verifier that corresponds to the `code_challenge` sent in the initial authorization request.
+</ParamField>
+
+### Success response — `200 OK`
+
+Sets a persistent `token` `HttpOnly` cookie (30-day `maxAge`, equivalent to `rememberMe: true`).
+
+```json
+{
+  "token": "<jwt>",
+  "user": {
+    "id": "c1d2e3f4-...",
+    "email": "alice@gmail.com",
+    "name": "Alice Smith",
+    "company": null
+  }
+}
+```
+
+### Error responses
+
+| Status | Reason |
+|--------|--------|
+| `400`  | `code` or `codeVerifier` missing or malformed |
+| `429`  | Rate limit exceeded |
+
+---
+
+## POST /api/auth/logout
+
+Clears the `token` `HttpOnly` cookie. No request body or authentication header required — the cookie itself is the credential being cleared.
+
+**Auth required:** No
+
+### Success response — `200 OK`
+
+```json
+{
+  "message": "Logged out successfully"
+}
+```
+
+<Tip>
+  If your client also stores the JWT in `localStorage` (the cookie fallback path), remove it client-side after calling this endpoint. The server only clears the cookie; it does not invalidate the JWT itself.
+</Tip>
+
+---
+
+## GET /api/auth/me
+
+Returns the currently authenticated user's profile, derived from the JWT in the `token` cookie (or `Authorization: Bearer <token>` header). Used by the frontend to restore a session on page load.
+
+**Auth required:** Yes
+
+### Request
+
+No body or query parameters.
+
+### Success response — `200 OK`
+
+```json
+{
+  "user": {
+    "userId": "b3f2a1c4-...",
+    "email": "alice@example.com",
+    "name": "Alice"
+  },
+  "token": "<current-jwt>"
+}
+```
+
+<Note>
+  The `token` field echoes back the cookie value so browser clients can sync `localStorage` when a cookie exists but the in-memory token was lost (e.g. after a hard refresh).
+</Note>
+
+### Error responses
+
+| Status | Reason |
+|--------|--------|
+| `401`  | No valid token found in cookie or `Authorization` header |
+
+---
+
+## POST /api/auth/reset-password-request
+
+Initiates a password-reset flow for the given email address. To prevent user enumeration, the response is always `200 OK` regardless of whether the email exists in the system.
+
+**Auth required:** No
+
+### Request body
+
+<ParamField body="email" type="string" required>
+  The email address associated with the account.
+</ParamField>
+
+### Success response — `200 OK`
+
+```json
+{
+  "message": "If email exists, instructions have been sent."
+}
+```
+
+<Warning>
+  This endpoint intentionally returns `200` even when the email is not registered. Do not rely on the response to confirm account existence.
+</Warning>
+
+### Error responses
+
+| Status | Reason |
+|--------|--------|
+| `400`  | The provided value is not a valid email address |

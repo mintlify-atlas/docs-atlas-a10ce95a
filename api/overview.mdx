@@ -1,0 +1,169 @@
+---
+title: "TenderCheck AI REST API Reference"
+sidebarTitle: "Overview"
+description: "TenderCheck AI exposes a JSON REST API. Base URL, authentication model, error format, and rate limits for all /api/auth and /api/tenders endpoints."
+---
+
+TenderCheck AI exposes a JSON REST API built on Express and TypeScript. All endpoints return `application/json` responses. Protected routes require an authenticated session via an HttpOnly cookie or a `Authorization: Bearer` header — the API accepts both so the same backend serves browser clients and programmatic integrations equally.
+
+## Base URL
+
+The frontend resolves the API origin from the `VITE_API_BASE_URL` environment variable. All API endpoints are prefixed with `/api`.
+
+```bash
+# .env (frontend)
+VITE_API_BASE_URL=https://tendercheckai.elecodes.online
+```
+
+Every request path follows the pattern:
+
+```
+https://tendercheckai.elecodes.online/api/<resource>
+```
+
+<Tip>
+  In local development, omit `VITE_API_BASE_URL` (or set it to an empty string) and configure your Vite dev server proxy to forward `/api` requests to `http://localhost:3001`. The frontend will then use relative paths automatically.
+</Tip>
+
+## Authentication
+
+Protected routes require a valid JWT supplied in **one of two ways**:
+
+- **HttpOnly cookie** — the `token` cookie set by the server on login. Sent automatically by the browser when `credentials: 'include'` is used.
+- **Bearer token header** — `Authorization: Bearer <token>` for environments where cookies are unreliable (native apps, server-to-server calls, cross-origin setups).
+
+The `authMiddleware` checks the cookie first, then falls back to the header. See [Authentication](/api/authentication) for the full flow, token lifecycle, and code examples.
+
+## Endpoint Summary
+
+| Method | Path | Auth Required | Description |
+|--------|------|:---:|-------------|
+| `POST` | `/api/auth/register` | No | Register a new user account |
+| `POST` | `/api/auth/login` | No | Login with email + password, sets HttpOnly cookie |
+| `POST` | `/api/auth/google/callback` | No | Exchange Google OAuth PKCE code for a session |
+| `POST` | `/api/auth/logout` | No | Clear the session cookie |
+| `GET` | `/api/auth/me` | Yes | Get the currently authenticated user |
+| `POST` | `/api/auth/reset-password-request` | No | Request a password reset email |
+| `POST` | `/api/tenders/analyze` | Yes | Upload a tender PDF for AI analysis |
+| `POST` | `/api/tenders/:id/validate-proposal` | Yes | Upload a proposal PDF for compliance validation |
+| `GET` | `/api/tenders` | Yes | List the current user's analysis history |
+| `DELETE` | `/api/tenders/:id` | Yes | Delete an analysis record (owner only) |
+
+## Error Format
+
+All errors follow the `AppError` structure. The global error handler serialises every thrown `AppError` into a consistent JSON envelope:
+
+```typescript
+interface ApiError {
+  error: string;   // human-readable message
+  status: number;  // HTTP status code
+}
+```
+
+**Example — 401 Unauthorized:**
+
+```json
+{
+  "error": "No authorization token provided",
+  "status": 401
+}
+```
+
+### Common Status Codes
+
+| Code | Meaning | Typical Cause |
+|------|---------|---------------|
+| `400` | Bad Request | Validation error, missing required field, invalid file type |
+| `401` | Unauthorized | Missing, expired, or invalid JWT |
+| `403` | Forbidden | Authenticated but not the resource owner |
+| `404` | Not Found | Resource does not exist |
+| `429` | Too Many Requests | Login rate limit exceeded |
+| `500` | Internal Server Error | Unexpected server-side failure |
+
+<Note>
+  In `development` mode the error response also includes a `stack` field with the full stack trace to aid debugging. This field is never present in `production`.
+</Note>
+
+## Rate Limiting
+
+The login endpoints are protected by a sliding-window rate limiter configured in `constants.ts`:
+
+| Constant | Value | Meaning |
+|----------|-------|---------|
+| `RATE_LIMIT_WINDOW_MS` | `60 000 ms` (1 minute) | Rolling window duration |
+| `RATE_LIMIT_MAX_ATTEMPTS` | `300` | Max requests per window |
+
+The limiter is applied to:
+
+- `POST /api/auth/login`
+- `POST /api/auth/google/callback`
+
+When the limit is exceeded the API responds with **HTTP 429** and the following body:
+
+```json
+{
+  "error": "Too many login attempts, please try again after 15 minutes"
+}
+```
+
+Standard rate-limit headers (`RateLimit-*`) are included in every response from these endpoints (`standardHeaders: true`).
+
+## File Upload Limits
+
+File uploads are handled via `multipart/form-data` using Multer in-memory storage. The following limits apply globally to all upload endpoints:
+
+| Constraint | Value |
+|------------|-------|
+| Maximum file size | **50 MB** (`FILE_UPLOAD_LIMIT_MB = 50`) |
+| Accepted MIME type | `application/pdf` only |
+
+Uploading a file that exceeds 50 MB returns **HTTP 400** with the message:
+
+```json
+{
+  "error": "File is too large. Maximum allowed size is 50MB."
+}
+```
+
+Uploading a non-PDF file returns **HTTP 400** with:
+
+```json
+{
+  "error": "Invalid file type. Only PDF documents are allowed."
+}
+```
+
+## CORS
+
+Allowed origins are driven by the `ALLOWED_ORIGINS` environment variable on the backend — a comma-separated list of fully-qualified frontend URLs:
+
+```bash
+# .env (backend)
+ALLOWED_ORIGINS=https://tendercheckai.elecodes.online,https://staging.elecodes.online
+```
+
+The following request headers are whitelisted:
+
+- `Content-Type`
+- `Authorization`
+- `Cache-Control`
+- `Pragma`
+- `Expires`
+- `X-Requested-With`
+
+Credentials (cookies) are supported — the CORS configuration sets `credentials: true`, which means your frontend requests must include `credentials: 'include'`.
+
+<Warning>
+  In production, any origin not listed in `ALLOWED_ORIGINS` is blocked. Requests from unlisted origins receive an HTTP error and the server logs a `[CORS] Blocked origin` warning. `localhost` and `127.0.0.1` are always permitted in non-production environments.
+</Warning>
+
+---
+
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="key" href="/api/authentication">
+    Register, login, Google OAuth PKCE, JWT details, and token storage best practices.
+  </Card>
+  <Card title="Tender Endpoints" icon="file-contract" href="/api/tender-endpoints">
+    Analyze tender documents, validate proposals, manage your analysis history.
+  </Card>
+</CardGroup>
