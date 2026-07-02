@@ -21,7 +21,7 @@ Creates a new user account and immediately returns a JWT, logging the user in wi
 </ParamField>
 
 <ParamField body="email" type="string" required>
-  A valid email address. Returns `409` if already registered.
+  A valid email address. Stored in lowercase.
 </ParamField>
 
 <ParamField body="password" type="string" required>
@@ -53,8 +53,12 @@ Sets an `HttpOnly` cookie named `token`. The JWT is also returned in the body as
 
 | Status | Reason |
 |--------|--------|
-| `400`  | Validation failed — `error` string describes which rule was violated (e.g. "Password must contain at least one uppercase letter") |
-| `409`  | An account with that email already exists |
+| `400`  | Validation failed — `error` string describes which rule was violated (e.g. `"Password must contain at least one uppercase letter"`) |
+| `500`  | An account with that email already exists |
+
+<Note>
+  When a duplicate email is submitted, the service throws a plain `Error("User already exists")` which the global error handler maps to HTTP `500` with the message `"Something went wrong"`. Client code should treat any non-`201` response as a registration failure and prompt the user to try a different email or sign in.
+</Note>
 
 ---
 
@@ -100,8 +104,13 @@ Authenticates an existing user. This endpoint is **rate-limited**; excessive att
 
 | Status | Reason |
 |--------|--------|
-| `401`  | Email not found or password incorrect |
-| `429`  | Rate limit exceeded — try again after 15 minutes |
+| `400`  | Invalid email or password format (Zod schema validation) |
+| `429`  | Rate limit exceeded — try again after the window resets |
+| `500`  | Email not found or password incorrect |
+
+<Note>
+  Incorrect credentials cause `AuthService` to throw a plain `Error("Invalid credentials")`, which the global error handler converts to HTTP `500` with the body `"Something went wrong"`. This prevents attackers from distinguishing between unknown emails and wrong passwords.
+</Note>
 
 ### curl example
 
@@ -155,7 +164,10 @@ Sets a persistent `token` `HttpOnly` cookie (30-day `maxAge`, equivalent to `rem
 | Status | Reason |
 |--------|--------|
 | `400`  | `code` or `codeVerifier` missing or malformed |
+| `400`  | Google account does not have an associated email |
+| `401`  | Google code exchange failed (expired or already-used code) |
 | `429`  | Rate limit exceeded |
+| `500`  | `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET` not configured on the server |
 
 ---
 
@@ -194,16 +206,22 @@ No body or query parameters.
 ```json
 {
   "user": {
-    "userId": "b3f2a1c4-...",
-    "email": "alice@example.com",
-    "name": "Alice"
+    "userId": "b3f2a1c4-..."
   },
   "token": "<current-jwt>"
 }
 ```
 
+<ResponseField name="user" type="object">
+  The JWT payload decoded from the active token. Contains `userId` — the only claim signed into the token by `AuthService.login`.
+</ResponseField>
+
+<ResponseField name="token" type="string">
+  The token currently stored in the HttpOnly cookie. Returned so browser clients can sync `localStorage` when a cookie exists but the in-memory token was lost (e.g. after a hard refresh).
+</ResponseField>
+
 <Note>
-  The `token` field echoes back the cookie value so browser clients can sync `localStorage` when a cookie exists but the in-memory token was lost (e.g. after a hard refresh).
+  Only `userId` is present in `user` because `AuthService` signs tokens with `{ userId: user.id }` only. Full profile fields (name, email) are not included in the JWT payload and are not available via this endpoint. Cache name and email from the login or register response client-side.
 </Note>
 
 ### Error responses

@@ -1,7 +1,7 @@
 ---
-title: "Dynamic Industry Validation and Scope Filtering"
+title: "Industry Validation: Scope Filtering for Tender PDFs"
 sidebarTitle: "Industry Validation"
-description: "TenderCheck AI adapts requirement extraction to your sector using database-driven industry presets. Filter out irrelevant requirements in Digital Services, Construction, and more."
+description: "TenderCheck AI adapts extraction to your sector using database-driven industry presets. Filter out-of-scope requirements before proposal validation."
 ---
 
 A generic AI extraction pass against a large tender document can surface requirements that are entirely irrelevant to the bidding company's sector. A software firm submitting for an IT services contract does not need to be warned about construction material specifications — and a procurement auditor should not have to manually discard them. TenderCheck AI's **industry validation** system addresses this by applying a sector-specific scope check immediately after requirement extraction, flagging out-of-scope tenders before you invest time in a full proposal validation.
@@ -16,7 +16,7 @@ Industry validation runs as part of the `CreateTender` use case, after the AI ex
 
 3. **`ScopeValidationRule`** — the concrete rule that performs the keyword-based scope check. Its result is prepended to the `TenderAnalysis.results` array with `requirementId = "SCOPE_CHECK"` so it can be identified and filtered separately from proposal validation results in the frontend.
 
-```
+```text
 TenderAnalysis (post-extraction)
         │
         ▼
@@ -41,10 +41,10 @@ Industry presets are stored in the `industry_presets` database table with the fo
 
 | Column | Type | Description |
 |---|---|---|
-| `id` | integer | Auto-increment primary key |
-| `name` | text | Industry identifier used in API requests (e.g., `"Digital Services"`) |
-| `positive_keywords` | JSON array | Keywords that confirm the tender is in scope (e.g., `["software", "digital", "cloud"]`) |
-| `negative_keywords` | JSON array | Keywords that confirm the tender is out of scope (e.g., `["limpieza", "construcción"]`) |
+| `id` | text | UUID primary key |
+| `name` | text | Industry identifier used in API requests (e.g., `"Digital Services"`) — must be unique |
+| `positive_keywords` | text (JSON array) | Keywords that confirm the tender is in scope (e.g., `["software", "digital", "cloud"]`) |
+| `negative_keywords` | text (JSON array) | Keywords that confirm the tender is out of scope (e.g., `["limpieza", "construcción"]`) |
 
 The `ValidationRuleFactory` queries this table by `name` using an exact match. The default fallback (used when no industry is specified or when the DB query fails) applies the *Digital Services* keyword set:
 

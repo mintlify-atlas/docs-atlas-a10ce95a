@@ -4,7 +4,7 @@ sidebarTitle: "Overview"
 description: "TenderCheck AI exposes a JSON REST API. Base URL, authentication model, error format, and rate limits for all /api/auth and /api/tenders endpoints."
 ---
 
-TenderCheck AI exposes a JSON REST API built on Express and TypeScript. All endpoints return `application/json` responses. Protected routes require an authenticated session via an HttpOnly cookie or a `Authorization: Bearer` header — the API accepts both so the same backend serves browser clients and programmatic integrations equally.
+TenderCheck AI exposes a JSON REST API built on Express and TypeScript. All endpoints return `application/json` responses. Protected routes require an authenticated session via an HttpOnly cookie or an `Authorization: Bearer` header — the API accepts both so the same backend serves browser clients and programmatic integrations equally.
 
 ## Base URL
 
@@ -51,12 +51,14 @@ The `authMiddleware` checks the cookie first, then falls back to the header. See
 
 ## Error Format
 
-All errors follow the `AppError` structure. The global error handler serialises every thrown `AppError` into a consistent JSON envelope:
+All errors are serialised by the global error handler into a consistent JSON envelope. The `error` and `message` fields both contain the human-readable description; `status` is the string literal `"error"`.
 
 ```typescript
-interface ApiError {
-  error: string;   // human-readable message
-  status: number;  // HTTP status code
+interface ApiErrorResponse {
+  status: "error";    // always the string "error"
+  error: string;      // human-readable message (operational errors)
+  message: string;    // same value as error (backward-compatibility alias)
+  stack?: string;     // only present in development mode
 }
 ```
 
@@ -64,10 +66,25 @@ interface ApiError {
 
 ```json
 {
+  "status": "error",
   "error": "No authorization token provided",
-  "status": 401
+  "message": "No authorization token provided"
 }
 ```
+
+**Example — non-operational error (production):**
+
+```json
+{
+  "status": "error",
+  "error": "Something went wrong",
+  "message": "Something went wrong"
+}
+```
+
+<Note>
+  In `development` mode the error response also includes a `stack` field with the full stack trace to aid debugging. This field is never present in `production`. For non-operational errors (unexpected crashes), the `error` and `message` values are always `"Something went wrong"` regardless of the underlying message, to avoid leaking implementation details.
+</Note>
 
 ### Common Status Codes
 
@@ -79,10 +96,7 @@ interface ApiError {
 | `404` | Not Found | Resource does not exist |
 | `429` | Too Many Requests | Login rate limit exceeded |
 | `500` | Internal Server Error | Unexpected server-side failure |
-
-<Note>
-  In `development` mode the error response also includes a `stack` field with the full stack trace to aid debugging. This field is never present in `production`.
-</Note>
+| `503` | Service Unavailable | Database connection failure |
 
 ## Rate Limiting
 
@@ -121,7 +135,9 @@ Uploading a file that exceeds 50 MB returns **HTTP 400** with the message:
 
 ```json
 {
-  "error": "File is too large. Maximum allowed size is 50MB."
+  "status": "error",
+  "error": "File is too large. Maximum allowed size is 50MB.",
+  "message": "File is too large. Maximum allowed size is 50MB."
 }
 ```
 
@@ -129,7 +145,9 @@ Uploading a non-PDF file returns **HTTP 400** with:
 
 ```json
 {
-  "error": "Invalid file type. Only PDF documents are allowed."
+  "status": "error",
+  "error": "Invalid file type. Only PDF documents are allowed.",
+  "message": "Invalid file type. Only PDF documents are allowed."
 }
 ```
 

@@ -40,7 +40,7 @@ curl -X POST https://tendercheckai.elecodes.online/api/tenders/analyze \
 {
   "id": "uuid",
   "userId": "user_uuid",
-  "tenderTitle": "Extracted title from AI (max 500 chars)",
+  "tenderTitle": "Extracted title from AI",
   "documentUrl": "",
   "status": "COMPLETED",
   "createdAt": "2025-01-15T10:00:00.000Z",
@@ -49,13 +49,13 @@ curl -X POST https://tendercheckai.elecodes.online/api/tenders/analyze \
     {
       "id": "req_uuid",
       "text": "El proveedor deberá contar con certificación ISO 27001",
-      "type": "TECHNICAL",
+      "type": "MANDATORY",
       "source": {
         "pageNumber": 5,
         "snippet": "...deberá contar con certificación..."
       },
       "keywords": ["ISO 27001", "certificación", "seguridad"],
-      "confidence": 1.0
+      "confidence": 0.97
     }
   ],
   "results": [],
@@ -63,13 +63,16 @@ curl -X POST https://tendercheckai.elecodes.online/api/tenders/analyze \
 }
 ```
 
+<Note>
+  `documentUrl` is always an empty string in the current release. The uploaded PDF is parsed in-memory and not persisted to storage — only the extracted analysis metadata, requirements, and validation results are saved to the database.
+</Note>
+
 ### Error responses
 
 | Status | Reason |
 |--------|--------|
-| `400`  | No file attached, non-PDF file type, or the PDF could not be parsed |
+| `400`  | No file attached, non-PDF file type, or file exceeds 50 MB |
 | `401`  | Missing or invalid authentication token |
-| `413`  | File exceeds the 50 MB size limit |
 
 ---
 
@@ -136,6 +139,7 @@ Each result's `status` field is one of four values:
 | Status | Reason |
 |--------|--------|
 | `400`  | No file attached or the PDF could not be parsed |
+| `401`  | Missing or invalid authentication token |
 | `404`  | No tender found with the given `id` |
 
 ---
@@ -167,9 +171,9 @@ An array of `TenderAnalysis` objects in the same shape as the `/analyze` respons
     "status": "COMPLETED",
     "createdAt": "2025-01-15T10:00:00.000Z",
     "updatedAt": "2025-01-15T10:00:00.000Z",
-    "requirements": [ "..." ],
-    "results": [ "..." ],
-    "pageTexts": [ "..." ]
+    "requirements": ["..."],
+    "results": ["..."],
+    "pageTexts": ["..."]
   }
 ]
 ```
@@ -184,7 +188,7 @@ An array of `TenderAnalysis` objects in the same shape as the `/analyze` respons
 
 ## DELETE /api/tenders/:id
 
-Permanently deletes a tender analysis record. Ownership is validated — only the user who created the tender can delete it.
+Permanently deletes a tender analysis record. Ownership is validated server-side — only the user whose `userId` matches `tender.userId` can delete it.
 
 **Auth required:** Yes
 
@@ -193,6 +197,13 @@ Permanently deletes a tender analysis record. Ownership is validated — only th
 <ParamField path="id" type="string" required>
   The UUID of the tender to delete.
 </ParamField>
+
+### curl example
+
+```bash
+curl -X DELETE https://tendercheckai.elecodes.online/api/tenders/<tender_id> \
+  -H "Authorization: Bearer <token>"
+```
 
 ### Success response — `200 OK`
 
@@ -207,7 +218,9 @@ Permanently deletes a tender analysis record. Ownership is validated — only th
 
 | Status | Reason |
 |--------|--------|
-| `403`  | The authenticated user is not the owner of this tender |
+| `400`  | Invalid or missing tender `id` |
+| `401`  | Missing or invalid authentication token |
+| `403`  | The authenticated user is not the owner of this tender (`tender.userId !== req.user.userId`) |
 | `404`  | No tender found with the given `id` |
 
 ---
@@ -225,7 +238,7 @@ The following fields are returned by `/analyze` and each item in the `GET /` his
 </ResponseField>
 
 <ResponseField name="tenderTitle" type="string">
-  Title extracted from the tender document by the AI model. Maximum 500 characters.
+  Title extracted from the tender document by the AI model.
 </ResponseField>
 
 <ResponseField name="documentUrl" type="string">
@@ -254,8 +267,11 @@ The following fields are returned by `/analyze` and each item in the `GET /` his
     <ResponseField name="text" type="string">
       The raw requirement text as it appears (or was paraphrased) from the document.
     </ResponseField>
+    <ResponseField name="normalizedText" type="string">
+      Optional. Cleaned-up version of the requirement text used internally for processing.
+    </ResponseField>
     <ResponseField name="type" type="string">
-      Requirement classification. One of `MANDATORY`, `OPTIONAL`, `UNKNOWN`, `TECHNICAL`, `ADMINISTRATIVE`, `LEGAL`, or `FINANCIAL`.
+      Requirement classification. One of `MANDATORY`, `OPTIONAL`, or `UNKNOWN`.
     </ResponseField>
     <ResponseField name="source" type="object">
       Location of the requirement in the original document.
@@ -263,6 +279,9 @@ The following fields are returned by `/analyze` and each item in the `GET /` his
       <Expandable title="source fields">
         <ResponseField name="pageNumber" type="number">
           1-based page number where the requirement was found.
+        </ResponseField>
+        <ResponseField name="paragraph" type="number">
+          Optional. Paragraph index within the page.
         </ResponseField>
         <ResponseField name="snippet" type="string">
           Short surrounding text for context.
@@ -303,6 +322,27 @@ The following fields are returned by `/analyze` and each item in the `GET /` his
         </ResponseField>
         <ResponseField name="pageNumber" type="number">
           Page in the proposal where the evidence was found.
+        </ResponseField>
+        <ResponseField name="fileUrl" type="string">
+          Optional. URL of the source file if applicable.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="manualOverride" type="object">
+      Optional. A human reviewer's override of the AI decision.
+
+      <Expandable title="manualOverride fields">
+        <ResponseField name="isOverride" type="boolean">
+          Whether this result has been manually overridden.
+        </ResponseField>
+        <ResponseField name="newStatus" type="string">
+          The reviewer's assigned status. One of `MET`, `NOT_MET`, `PARTIALLY_MET`, or `AMBIGUOUS`.
+        </ResponseField>
+        <ResponseField name="comment" type="string">
+          Reviewer's justification for the override.
+        </ResponseField>
+        <ResponseField name="updatedAt" type="string">
+          ISO 8601 timestamp of when the override was applied.
         </ResponseField>
       </Expandable>
     </ResponseField>

@@ -85,7 +85,11 @@ The `token` HttpOnly cookie is also set on the response automatically — no ext
 | Status | Cause |
 |--------|-------|
 | `400` | Zod validation failure (password rules, invalid email, name too short) |
-| `400` | Email is already registered |
+| `500` | Email is already registered (duplicate account) |
+
+<Note>
+  When a duplicate email is submitted, `AuthService` throws a plain `Error("User already exists")`. This is caught by the global error handler and returned as an HTTP `500` with the message `"Something went wrong"`. User-facing code should treat any non-`201` response from this endpoint as a registration failure and prompt the user to try a different email or log in instead.
+</Note>
 
 ---
 
@@ -144,8 +148,12 @@ The HttpOnly `token` cookie is set on the response in addition to the `token` fi
 | Status | Cause |
 |--------|-------|
 | `400` | Invalid email or password format (Zod validation) |
-| `401` | Incorrect credentials |
 | `429` | Rate limit exceeded |
+| `500` | Incorrect credentials (email not found or password mismatch) |
+
+<Note>
+  Incorrect credentials cause `AuthService.login` to throw a plain `Error("Invalid credentials")`, which the global error handler returns as HTTP `500` with `"Something went wrong"`. This is an internal design detail — production error handling maps all unrecognised errors to a safe 500 to prevent credential enumeration.
+</Note>
 
 ---
 
@@ -198,21 +206,23 @@ GET /api/auth/me
 ```json
 {
   "user": {
-    "userId": "a1b2c3d4-...",
-    "email": "jane@example.com",
-    "name": "Jane Doe"
+    "userId": "a1b2c3d4-..."
   },
   "token": "<cookie_token>"
 }
 ```
 
 <ResponseField name="user" type="object">
-  The JWT payload decoded from the active token. Contains `userId`, `email`, and optionally `role`.
+  The JWT payload decoded from the active token. Contains `userId` (the only claim signed into the token by `AuthService`).
 </ResponseField>
 
 <ResponseField name="token" type="string">
   The token currently stored in the HttpOnly cookie. Returned so the client can sync `localStorage` if it was cleared (e.g., after a hard refresh).
 </ResponseField>
+
+<Note>
+  The `user` object returned by `/api/auth/me` contains only the claims that were signed into the JWT. `AuthService` signs tokens with `{ userId: user.id }` only — `email` and `name` are **not** included in the JWT payload and are therefore not present in this response. To get the full user profile (including name and email), use the data returned from `/api/auth/login` or `/api/auth/register` and cache it client-side.
+</Note>
 
 ### Error Responses
 
@@ -323,6 +333,7 @@ The HttpOnly cookie is also set with `rememberMe = true` (30-day `maxAge`) for G
 | `400` | Missing or malformed `code` / `codeVerifier` fields |
 | `400` | Google account does not have an associated email |
 | `401` | Google code exchange failed (expired or already used code) |
+| `429` | Rate limit exceeded |
 | `500` | `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET` not configured on the server |
 
 ### Required Backend Environment Variables
@@ -395,13 +406,23 @@ JWT_SECRET=your_long_random_secret_string
 | Persistent cookie (`rememberMe: true`) | Cookie `maxAge` = 30 days |
 | JWT payload | `{ userId: string }` |
 
-The decoded payload attached to `req.user` by `authMiddleware` contains:
+The JWT is signed with only the `userId` claim:
 
 ```typescript
-{
+jwt.sign(
+  { userId: user.id },          // only claim in the token
+  process.env.JWT_SECRET,
+  { expiresIn: "1d" }
+);
+```
+
+The `authMiddleware` attaches the decoded payload to `req.user` with the following TypeScript shape — note that `email` and `role` will only be populated if they were signed into the token by a future version of the service:
+
+```typescript
+req.user = {
   userId: string;
-  email: string;
-  role?: string;
+  email: string;   // currently not signed into the JWT
+  role?: string;   // currently not signed into the JWT
 }
 ```
 

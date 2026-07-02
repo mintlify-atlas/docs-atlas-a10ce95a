@@ -1,7 +1,7 @@
 ---
-title: "Citations, History, and Analysis Management"
+title: "Citations, History, and Tender Analysis Management"
 sidebarTitle: "Citations & History"
-description: "Every extracted requirement shows its source page with highlighted text. Browse, search, and manage your full analysis history stored in Turso edge SQLite."
+description: "Every requirement shows its source page with highlighted text. Browse, search, and manage your full analysis history stored in Turso edge SQLite."
 ---
 
 AI output is only trustworthy when it can be traced back to the source. Every requirement extracted by TenderCheck AI includes a clickable **page citation** that opens the original document text with the AI-identified fragment highlighted. Alongside this, the platform stores a complete, searchable **analysis history** in Turso edge SQLite — so every past tender analysis is instantly accessible across sessions without re-uploading a document.
@@ -79,7 +79,7 @@ The History Sidebar is always visible on the left of the dashboard. Analyses are
 
 Hover over any history item to reveal the **trash icon** button. Clicking it triggers a browser confirmation dialog. On confirmation, the frontend calls:
 
-```
+```http
 DELETE /api/tenders/:id
 ```
 

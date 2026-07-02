@@ -87,7 +87,7 @@ Create a `backend/.env` file with the following variables before running `docker
     1. Build the backend image using `backend/Dockerfile`.
     2. Mount your local `backend/` directory into the container.
     3. Start the Express server with `npm run dev`.
-    4. The backend becomes available at **http://localhost:3001** (note: the compose file maps container port 3000 → host port 3000 in development mode; adjust to `3001:3001` if you prefer the standard backend port).
+    4. The backend becomes available at **http://localhost:3000** (the compose file maps container port 3000 → host port 3000 and sets `PORT=3000` for the Docker development environment).
 
     The database schema initialises automatically on first start — no manual migration is needed.
   </Step>
@@ -101,7 +101,9 @@ Create a `backend/.env` file with the following variables before running `docker
     npm run dev
     ```
 
-    The React application is available at **http://localhost:3000**.
+    <Note>
+      When running the backend via Docker Compose (port 3000), Vite's default port 3000 will already be occupied. Set `VITE_PORT=3001` or configure `server.port` in `vite.config.ts` to use a free port for the frontend, and update `ALLOWED_ORIGINS` in `backend/.env` to match.
+    </Note>
 
     For a fully containerised production setup, build the frontend static assets (`npm run build`) and serve the `frontend/dist/` directory via Nginx or any static file server alongside the backend container.
   </Step>
@@ -129,7 +131,7 @@ Before exposing TenderCheck AI to the internet, apply the following hardening me
 The backend exposes a `/health` endpoint that returns a JSON status object and the current server timestamp. Use it to verify the container started correctly and to configure uptime monitors or load-balancer health probes:
 
 ```bash
-curl http://localhost:3001/health
+curl http://localhost:3000/health
 ```
 
 A healthy response looks like:
@@ -141,7 +143,9 @@ A healthy response looks like:
 }
 ```
 
-The root `Dockerfile` (for GPU/Ollama environments) also configures a Docker-native `HEALTHCHECK` instruction that polls `/health` every 30 seconds with a 10-second timeout and a 120-second start-up grace period, restarting the container automatically after 3 consecutive failures.
+<Note>
+  The repository also includes a root-level `Dockerfile` for GPU/Ollama on-premise deployments (NVIDIA CUDA + Ubuntu 22.04). That image bundles the full frontend and backend, pre-pulls the Mistral and nomic-embed-text models via Ollama, and uses `start.sh` as the container entrypoint. It is separate from the `backend/Dockerfile` used by `docker-compose.yml`.
+</Note>
 
 ## Cloud Deployment Alternatives
 

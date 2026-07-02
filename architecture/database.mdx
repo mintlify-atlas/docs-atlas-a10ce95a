@@ -1,10 +1,10 @@
 ---
-title: "Database Schema and Turso Integration"
+title: "Database Schema, Turso Integration, and Vector Storage"
 sidebarTitle: "Database"
 description: "TenderCheck AI uses Turso (LibSQL) as a serverless edge SQLite database. Explore the full schema, repository pattern, and vector embedding storage."
 ---
 
-TenderCheck AI persists all data in **Turso** — a serverless edge SQLite database built on the LibSQL protocol. Turso was chosen because it is always-on (no cold-start penalty unlike a typical serverless database), scales to zero automatically, and works well with Vercel's serverless runtime via its HTTP transport (`https://`). All database access goes through the **Repository Pattern**: domain-layer interfaces define the contract; infrastructure-layer classes provide the implementation using the `@libsql/client` SDK.
+TenderCheck AI persists all data in **Turso** — a serverless edge SQLite database built on the LibSQL protocol. Turso was chosen because it is always-on (no cold-start penalty unlike a typical serverless database), scales to zero automatically, and works well with Render's persistent Node.js runtime via its HTTP transport (`https://`). All database access goes through the **Repository Pattern**: domain-layer interfaces define the contract; infrastructure-layer classes provide the implementation using the `@libsql/client` SDK.
 
 ## Database Schema
 
@@ -153,7 +153,7 @@ The `embedding` column is added via a runtime `ALTER TABLE` migration inside `Tu
 
 ## Connection Management
 
-`TursoDatabase` is a **singleton** that creates the LibSQL client once and reuses it for the lifetime of the serverless function instance.
+`TursoDatabase` is a **singleton** that creates the LibSQL client once and reuses it for the lifetime of the server process instance.
 
 ```typescript
 // TursoDatabase.ts
@@ -192,11 +192,11 @@ export class TursoDatabase {
 
 | Environment | `TURSO_DB_URL` format | `TURSO_AUTH_TOKEN` |
 |-------------|----------------------|-------------------|
-| Vercel / production | `https://your-db-name.turso.io` | Required |
+| Render / production | `https://your-db-name.turso.io` | Required |
 | Local development | `file:./local.db` | Not required |
 | Remote + local tunnel | `libsql://your-db-name.turso.io` | Required (auto-converted to `https://`) |
 
-The `libsql://` → `https://` conversion is applied automatically at runtime to ensure HTTP transport is used in all serverless environments, avoiding WebSocket instability.
+The `libsql://` → `https://` conversion is applied automatically at runtime to ensure HTTP transport is used in all production environments, avoiding WebSocket instability.
 
 ## Schema Initialization
 

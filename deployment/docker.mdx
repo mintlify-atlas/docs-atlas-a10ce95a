@@ -80,7 +80,7 @@ services:
     GOOGLE_GENAI_API_KEY=your_gemini_api_key
     GOOGLE_API_KEY=your_gemini_api_key
     JWT_SECRET=your_strong_random_secret
-    ALLOWED_ORIGINS=http://localhost:5173
+    ALLOWED_ORIGINS=http://localhost:3000
     ```
 
     See [Environment Variables](/deployment/environment-variables) for the full variable reference.
@@ -105,8 +105,9 @@ services:
     <Note>
       The Docker Compose file only defines the backend service. To run the
       frontend locally, start it separately with `npm run dev` inside the
-      `frontend/` directory. Vite's dev server will be available at
-      `http://localhost:5173` by default.
+      `frontend/` directory. The Vite dev server is configured in
+      `frontend/vite.config.ts` to run on `http://localhost:3000`, with API
+      requests proxied to the backend at `http://localhost:3001`.
     </Note>
   </Step>
 

@@ -1,10 +1,10 @@
 ---
-title: "TenderCheck AI System Architecture"
+title: "TenderCheck AI Backend: Clean Architecture Overview"
 sidebarTitle: "Overview"
-description: "TenderCheck AI uses Clean Architecture with four layers: Domain, Application, Infrastructure, and Presentation. Deployed as a full-stack app on Vercel with Turso edge SQLite."
+description: "TenderCheck AI uses Clean Architecture with four layers: Domain, Application, Infrastructure, and Presentation. Deployed on Render with Turso edge SQLite."
 ---
 
-TenderCheck AI is built as a **modular monolith** following **Clean Architecture** principles. The codebase is divided into four concentric layers where dependencies only point inward — inner layers (Domain and Application) know nothing about outer layers (Infrastructure and Presentation). This design makes it straightforward to swap the database engine, replace the AI provider, or change the HTTP framework without touching core business logic. The entire backend is TypeScript, runs on Express, and is deployed as a Vercel serverless function alongside a static React frontend.
+TenderCheck AI is built as a **modular monolith** following **Clean Architecture** principles. The codebase is divided into four concentric layers where dependencies only point inward — inner layers (Domain and Application) know nothing about outer layers (Infrastructure and Presentation). This design makes it straightforward to swap the database engine, replace the AI provider, or change the HTTP framework without touching core business logic. The entire backend is TypeScript, runs on Express, and is deployed as a Render web service alongside a static React frontend.
 
 ## Layer Overview
 
@@ -33,12 +33,14 @@ The **Golden Rule**: a layer may only depend on layers closer to the center. `Tu
 │       │   │   └── AppError.ts
 │       │   ├── interfaces/
 │       │   │   ├── IPdfParser.ts
+│       │   │   ├── IRule.ts
 │       │   │   └── ITenderAnalyzer.ts
 │       │   ├── repositories/
 │       │   │   ├── ITenderRepository.ts
 │       │   │   └── UserRepository.ts
 │       │   └── validation/
 │       │       ├── ValidationEngine.ts
+│       │       ├── ValidationRuleFactory.ts
 │       │       └── rules/ScopeValidationRule.ts
 │       ├── application/       # Use Cases & Services (Orchestration)
 │       │   ├── services/
@@ -57,6 +59,7 @@ The **Golden Rule**: a layer may only depend on layers closer to the center. `Tu
 │       │   │   └── errorHandler.ts
 │       │   ├── repositories/
 │       │   │   ├── InMemoryTenderRepository.ts
+│       │   │   ├── InMemoryUserRepository.ts
 │       │   │   ├── TursoTenderRepository.ts
 │       │   │   └── TursoUserRepository.ts
 │       │   └── services/
@@ -136,9 +139,9 @@ Global state is managed through two React contexts:
 
 | Component | Service | Notes |
 |-----------|---------|-------|
-| **Frontend** | Vercel | Static site with SPA rewrites (`vercel.json`) |
-| **Backend** | Vercel Serverless | Express app exported as a serverless function; cold starts possible on free tier |
-| **Database** | Turso (LibSQL) | Edge SQLite, serverless, always-on; `TURSO_DB_URL` must use `https://` on Vercel |
+| **Frontend** | Render (Static Site) | Static site with SPA rewrites; also accessible via a Vercel deployment (`vercel.json`) |
+| **Backend** | Render (Node.js Web Service) | Express app running on a persistent Node.js process; defined in `render.yaml` |
+| **Database** | Turso (LibSQL) | Edge SQLite, serverless, always-on; `TURSO_DB_URL` uses `https://` in production |
 | **AI** | Google AI Studio | Gemini 2.5 Flash via `@genkit-ai/google-genai` plugin |
 
 <CardGroup cols={2}>

@@ -1,51 +1,4 @@
 ---
-<<<<<<< HEAD
-title: "Quickstart"
-description: "Begin with a guide on the fastest path to a successful outcome"
----
-
-Describe how someone begins using your product. What is the first thing they need to do? Are there any prerequisites?
-
-A quickstart should take someone from zero to using your product. They'll get a quick win and a sense of what they can accomplish.
-
-## Prerequisites
-
-Before you begin, you must have:
-
-- Requirement one (for example, Node.js 18+, a free account, an API key)
-- Requirement two (for example, a compatible device, a compatible browser, a compatible operating system)
-
-## Get started
-
-<Steps>
-  <Step title="Install">
-    Describe how to install your product or sign up.
-
-    ```bash
-    npm install your-package
-    ```
-  </Step>
-  <Step title="Configure">
-    Describe any setup or configuration needed before first use.
-
-    ```bash
-    your-cli init
-    ```
-  </Step>
-  <Step title="Run it">
-    Show the first thing a user does to see it working.
-
-    ```bash
-    your-cli start
-    ```
-  </Step>
-</Steps>
-
-<Tip>
-  Give people a way to get help. This could be a link to a support page, a chat with a customer support agent, or a forum for your product.
-
-  Example: Need help? Reach out to us at [support@yourcompany.com](mailto:support@yourcompany.com).
-=======
 title: "Get Started with TenderCheck AI"
 sidebarTitle: "Quickstart"
 description: "Set up TenderCheck AI locally in under 10 minutes. Configure Gemini AI, Turso database, and run both backend and frontend dev servers."
@@ -83,7 +36,7 @@ Make sure the following are available before you begin:
     Create a `.env` file inside the `backend/` directory by copying the example and filling in your credentials:
 
     ```bash
-    PORT=3000
+    PORT=3001
     NODE_ENV=development
 
     # Gemini API Key (Get from Google AI Studio)
@@ -103,7 +56,7 @@ Make sure the following are available before you begin:
     JWT_SECRET=your_jwt_secret_here
 
     # CORS Configuration (Add your frontend URLs)
-    ALLOWED_ORIGINS=http://localhost:5173,https://your-frontend-domain.onrender.com
+    ALLOWED_ORIGINS=http://localhost:3000,http://localhost:5173
 
     # LangSmith Configuration
     LANGCHAIN_TRACING_V2=true
@@ -240,12 +193,5 @@ npx playwright show-report
 ```
 
 <Tip>
-  To run the backend and frontend simultaneously without switching terminals, use the convenience script at the repo root:
-
-  ```bash
-  ./start.sh
-  ```
-
-  Alternatively, open two terminal windows side by side — one in `backend/` running `npm run dev`, and one in `frontend/` running `npm run dev`. Both support hot-reload, so code changes are reflected instantly.
->>>>>>> 8c330a2 (docs: generate documentation for TenderCheck AI)
+  Open two terminal windows side by side — one in `backend/` running `npm run dev`, and one in `frontend/` running `npm run dev`. Both support hot-reload, so code changes are reflected instantly.
 </Tip>

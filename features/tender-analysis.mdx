@@ -1,7 +1,7 @@
 ---
 title: "AI Tender Analysis: Extract Requirements from PDFs"
 sidebarTitle: "Tender Analysis"
-description: "TenderCheck AI uses Gemini 2.5 Flash to extract mandatory requirements from tender PDFs, with page-level citations and parallel chunked processing for large documents."
+description: "TenderCheck AI uses Gemini 2.5 Flash to extract requirements from tender PDFs, with page-level citations and chunked processing for large documents."
 ---
 
 TenderCheck AI's tender analysis feature reads a public tender PDF, reasons over its contents as a **Legal & Technical Auditor**, and returns a structured list of `Requirement` objects — each with a type, confidence score, source page number, and a verbatim snippet from the original document. The result is a machine-readable compliance checklist that you can immediately validate a vendor proposal against.
@@ -16,6 +16,7 @@ export type RequirementType = "MANDATORY" | "OPTIONAL" | "UNKNOWN";
 export interface Requirement {
   id: string;
   text: string;                    // The full, exact requirement statement
+  normalizedText?: string;         // Cleaned up text for processing
   type: RequirementType;
   source: {
     pageNumber: number;            // Absolute page number in the original PDF
@@ -30,7 +31,7 @@ export interface Requirement {
 | Field | Description |
 |---|---|
 | `text` | The complete, exact statement of the requirement as it appears in the tender |
-| `type` | `MANDATORY` for strict obligations, `OPTIONAL` for desirable criteria, `UNKNOWN` when unclear |
+| `type` | Gemini classifies each requirement as `TECHNICAL`, `ADMINISTRATIVE`, `LEGAL`, or `FINANCIAL`. The domain `RequirementType` (`MANDATORY` \| `OPTIONAL` \| `UNKNOWN`) is also available for display-layer mapping |
 | `source.pageNumber` | Derived from `--- PAGE X ---` markers embedded by the PDF parser |
 | `source.snippet` | A 1–2 sentence verbatim quote used to power the [Citation Preview](/features/citations-history) |
 | `keywords` | Short terms the AI generates to enable semantic vector search during proposal validation |
@@ -64,20 +65,21 @@ For tender documents longer than **15 pages** (`LARGE_PDF_THRESHOLD`), TenderChe
 
 The pipeline works as follows:
 
-```
+```text
 PDF (e.g. 45 pages)
 │
 ├─ Chunk 0 → Pages  1–10  ──┐
-├─ Chunk 1 → Pages 11–20  ──┼─ Gemini 2.5 Flash (up to 3 in parallel)
-├─ Chunk 2 → Pages 21–30  ──┘
+├─ Chunk 1 → Pages 11–20  ──┤
+├─ Chunk 2 → Pages 21–30  ──┼─ All chunks dispatched simultaneously via Promise.all
+├─ Chunk 3 → Pages 31–40  ──┤    (Gemini 2.5 Flash handles each concurrently)
+└─ Chunk 4 → Pages 41–45  ──┘
 │
-├─ Chunk 3 → Pages 31–40  ──┐
-└─ Chunk 4 → Pages 41–45  ──┘ (next parallel window)
-│
-└─ Requirements aggregated and de-duplicated
+└─ Requirements aggregated across all chunks
    → Embeddings generated
    → Saved to Turso DB
 ```
+
+`analyzeChunks` dispatches all chunks to Gemini simultaneously using `Promise.all`. The `CHUNK_PARALLEL_PROCESSING` constant (`3`) is available in the codebase for future windowed-concurrency tuning but the current implementation sends every chunk in one parallel wave.
 
 Each chunk preserves absolute page numbers (`--- PAGE X ---` markers) so that `source.pageNumber` on every extracted requirement refers to the page in the **original** full document, not the chunk.
 

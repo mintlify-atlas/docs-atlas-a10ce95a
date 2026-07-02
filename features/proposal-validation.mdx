@@ -1,7 +1,7 @@
 ---
-title: "Proposal Validation: AI Compliance Scoring"
+title: "Proposal Validation: AI Compliance Scoring for Tenders"
 sidebarTitle: "Proposal Validation"
-description: "Validate vendor proposals against tender requirements using vector semantic search and Gemini AI. Get MET, PARTIALLY_MET, or NOT_MET verdicts with full AI reasoning."
+description: "Validate vendor proposals against tender requirements using semantic search and Gemini AI. Get MET, PARTIALLY_MET, or NOT_MET verdicts with reasoning."
 ---
 
 Proposal validation is the second stage of the TenderCheck AI workflow. After a tender has been analysed and its requirements extracted, you upload the vendor's proposal PDF. The system adopts the **Senior Evaluator** persona — a specialist in IT public tenders — and produces a `ValidationResult` for every requirement in the tender, with a `MET`, `PARTIALLY_MET`, or `NOT_MET` verdict, an AI-generated reasoning paragraph, and a numeric confidence score.
@@ -94,7 +94,7 @@ Before any LLM call is made, TenderCheck AI uses **Google `gemini-embedding-001`
 
 The similarity check uses **cosine similarity** computed entirely in memory — no external vector database is required. The result of this pre-filtering step is logged:
 
-```
+```text
 🎯 Vector search: 12/18 relevant requirements (33% reduction)
 ```
 
@@ -112,7 +112,7 @@ The `confidence` field in every `ValidationResult` is normalised to the `0.0–1
 - If the AI returns no score at all, the system falls back to `DEFAULT_CONFIDENCE_SCORE = 75`, which normalises to `0.75`.
 - The frontend displays confidence as a percentage by multiplying by `100` if the stored value is already in the `0–1` range.
 
-```
+```text
 Raw AI score → 95    → stored as 0.95  (95 > 1, divide by 100)
 Raw AI score → 0.88  → stored as 0.88  (≤ 1, kept as-is)
 No score     → 75    → stored as 0.75  (default, 75 > 1, divide by 100)

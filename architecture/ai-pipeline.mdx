@@ -1,7 +1,7 @@
 ---
-title: "AI Pipeline: Gemini, Genkit, and Vector Search"
+title: "AI Pipeline: Gemini 2.5 Flash, Genkit, and Vector Search"
 sidebarTitle: "AI Pipeline"
-description: "How TenderCheck AI uses Google Genkit, Gemini 2.5 Flash, and gemini-embedding-001 vector embeddings to extract requirements and validate proposals at scale."
+description: "How TenderCheck AI uses Google Genkit, Gemini 2.5 Flash, and gemini-embedding-001 vector embeddings to extract requirements and validate proposals."
 ---
 
 TenderCheck AI uses a **two-stage AI pipeline** built on top of [Google Genkit](https://firebase.google.com/docs/genkit). Stage 1 extracts mandatory requirements from a tender document using a strict **Legal Auditor** persona. Stage 2 validates a vendor proposal against those requirements using a more nuanced **Senior Evaluator** persona. Both stages call the same model — **Gemini 2.5 Flash** via the `@genkit-ai/google-genai` Genkit plugin — but with very different system prompts and output schemas. LangSmith provides end-to-end observability across all AI calls via the `traceable` wrapper.
@@ -86,11 +86,7 @@ Before sending requirements to the LLM for validation, `VectorSearchService` use
 
 **Model:** `googleai/gemini-embedding-001` called via `ai.embed()`.
 
-**Dimensions:** The embedding model returns 3072-dimensional vectors. In the database, the `embedding` column comment references 768 dimensions (an earlier `nomic-embed-text` value), but the active constant in `constants.ts` is:
-
-```typescript
-export const VECTOR_DIMENSIONS = 768; // active constant (nomic-embed-text legacy)
-```
+**Dimensions:** `gemini-embedding-001` produces **3072-dimensional** vectors. This is the active embedding model used by `VectorSearchService` (set in the constructor: `this.dimensions = 3072`). Note that `constants.ts` also defines a legacy constant `VECTOR_DIMENSIONS = 768` left over from an earlier `nomic-embed-text` model — that constant is not used by the active embedding service.
 
 Vectors are stored as BLOBs in the `requirements` table of Turso (SQLite). Because SQLite has no native cosine similarity function, all similarity computation happens in JavaScript.
 
@@ -126,7 +122,7 @@ The `findSimilar()` method on `VectorSearchService` computes pairwise cosine sim
 
 ## LangSmith Observability
 
-All three core `GeminiGenkitService` methods — `analyze`, `compareProposal`, and `compareBatch` — are wrapped with `traceable` from the LangSmith SDK:
+All three core `GeminiGenkitService` methods — `_analyze`, `_compareProposal`, and `_compareBatch` — are wrapped with `traceable` from the LangSmith SDK:
 
 ```typescript
 import { traceable } from "langsmith/traceable";
@@ -134,6 +130,16 @@ import { traceable } from "langsmith/traceable";
 private _analyze = traceable(
   async (text: string): Promise<TenderAnalysis> => { /* ... */ },
   { name: "analyze_tender" },
+);
+
+private _compareProposal = traceable(
+  async (requirementText: string, proposalText: string) => { /* ... */ },
+  { name: "compare_proposal" },
+);
+
+private _compareBatch = traceable(
+  async (requirements: { id: string; text: string }[], proposalText: string) => { /* ... */ },
+  { name: "compare_batch" },
 );
 ```
 
